@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Build the index of izaqyos's GitHub repositories.
+
+Live metadata (description, link, language, last push, archived, ...) comes from `gh`.
+Hand-written notes (what it is, requirements, install, usage, gotchas) come from TOML files.
+
+Two outputs:
+  README.md (this repo, public)     -- PUBLIC repos only, from notes/public.toml
+  <private dir>/README.md (private) -- ALL repos, from notes/public.toml + the private notes file
+
+The private notes and the private index never live in this repo. Default private dir:
+~/work/git/personal_KB_private/repo-index (override with --private-dir or REPO_INDEX_PRIVATE_DIR).
+If that dir does not exist, only the public README is written.
+
+Usage:
+  python3 generate.py            # regenerate both
+  python3 generate.py --check    # exit 1 if a repo has no notes or README.md is out of date
+Requires: Python 3.11+, the GitHub CLI (`gh auth login` done).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+OWNER = "izaqyos"
+HERE = Path(__file__).resolve().parent
+PUBLIC_NOTES = HERE / "notes" / "public.toml"
+PUBLIC_OUT = HERE / "README.md"
+DEFAULT_PRIVATE_DIR = Path.home() / "work/git/personal_KB_private/repo-index"
+CATEGORIES = [
+    "AI & LLM",
+    "Backend & APIs",
+    "Apps & games",
+    "Tools & environment",
+    "Knowledge & notes",
+    "Learning & demos",
+    "Uncategorized",
+]
+FIELDS = "name,description,url,visibility,isArchived,primaryLanguage,pushedAt,homepageUrl,licenseInfo,repositoryTopics"
+
+
+def fetch_repos() -> list[dict]:
+    out = subprocess.run(
+        ["gh", "repo", "list", OWNER, "--limit", "1000", "--json", FIELDS],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    return sorted(json.loads(out), key=lambda r: r["name"].lower())
+
+
+def load_notes(path: Path) -> dict[str, dict]:
+    if not path.exists():
+        return {}
+    with path.open("rb") as f:
+        return tomllib.load(f).get("repos", {})
+
+
+def anchor(name: str) -> str:
+    """GitHub heading anchor: lowercase, keep letters/digits/-/_, drop the rest."""
+    return "".join(c for c in name.lower() if c.isalnum() or c in "-_")
+
+
+def code_block(text: str) -> str:
+    return "```bash\n" + text.strip() + "\n```"
+
+
+def render_repo(repo: dict, note: dict) -> str:
+    name, url = repo["name"], repo["url"]
+    lang = (repo.get("primaryLanguage") or {}).get("name") or "n/a"
+    pushed = (repo.get("pushedAt") or "")[:10] or "never"
+    flags = []
+    if repo["visibility"] != "PUBLIC":
+        flags.append("**private**")
+    if repo["isArchived"]:
+        flags.append("**archived**")
+    lic = (repo.get("licenseInfo") or {}).get("name")
+    meta = [f"[{url}]({url})", lang, f"last push {pushed}"] + flags + ([lic] if lic else [])
+    lines = [f"### {name}", "", " · ".join(meta), ""]
+    desc = repo.get("description")
+    summary = note.get("summary") or desc or "_No description and no notes yet._"
+    lines += [summary.strip(), ""]
+    if repo.get("homepageUrl"):
+        lines += [f"**Live:** {repo['homepageUrl']}", ""]
+    if note.get("stack"):
+        lines += [f"**Stack:** {note['stack']}", ""]
+    if note.get("requirements"):
+        lines += ["**Requirements**", ""] + [f"- {r}" for r in note["requirements"]] + [""]
+    if note.get("install"):
+        lines += ["**Install**", "", code_block(note["install"]), ""]
+    if note.get("usage"):
+        lines += ["**Usage**", "", code_block(note["usage"]), ""]
+    if note.get("notes"):
+        lines += ["**Notes**", ""] + [f"- {n}" for n in note["notes"]] + [""]
+    return "\n".join(lines)
+
+
+def render(repos: list[dict], notes: dict[str, dict], title: str, intro: str) -> str:
+    by_cat: dict[str, list[dict]] = {c: [] for c in CATEGORIES}
+    for r in repos:
+        cat = notes.get(r["name"], {}).get("category", "Uncategorized")
+        by_cat.setdefault(cat, []).append(r)
+    out = [f"# {title}", "", intro, ""]
+    # overview table
+    out += ["## Overview", "", "| Repository | What it is | Language | Status |", "|---|---|---|---|"]
+    for cat in CATEGORIES:
+        for r in by_cat.get(cat, []):
+            n = notes.get(r["name"], {})
+            one = (n.get("tagline") or r.get("description") or "").replace("|", "\\|").split("\n")[0]
+            lang = (r.get("primaryLanguage") or {}).get("name") or "n/a"
+            status = ", ".join(s for s, on in (("private", r["visibility"] != "PUBLIC"), ("archived", r["isArchived"])) if on) or "active"
+            out.append(f"| [{r['name']}](#{anchor(r['name'])}) | {one} | {lang} | {status} |")
+    out.append("")
+    for cat in CATEGORIES:
+        if not by_cat.get(cat):
+            continue
+        out += [f"## {cat}", ""]
+        for r in by_cat[cat]:
+            out += [render_repo(r, notes.get(r["name"], {})), ""]
+    out += [
+        "---",
+        "",
+        "_Generated by [`generate.py`](generate.py) from live GitHub metadata plus hand-written notes "
+        "([`notes/public.toml`](notes/public.toml)). Edit the notes, not this file, then run `python3 generate.py`._",
+        "",
+    ]
+    return "\n".join(out)
+
+
+def assert_no_private_leak(text: str, private_names: list[str]) -> None:
+    leaks = [n for n in private_names
+             if f"/{OWNER}/{n})" in text or f"/{OWNER}/{n}]" in text or f"\n### {n}\n" in text or f"[{n}](" in text]
+    if leaks:
+        sys.exit(f"REFUSING to write public README: private repos would appear: {leaks}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--private-dir", type=Path,
+                    default=Path(os.environ.get("REPO_INDEX_PRIVATE_DIR", DEFAULT_PRIVATE_DIR)))
+    ap.add_argument("--check", action="store_true", help="exit 1 if notes are missing or README.md is stale")
+    args = ap.parse_args()
+
+    repos = fetch_repos()
+    public = [r for r in repos if r["visibility"] == "PUBLIC"]
+    private_names = [r["name"] for r in repos if r["visibility"] != "PUBLIC"]
+    pub_notes = load_notes(PUBLIC_NOTES)
+    leaked_notes = sorted(set(pub_notes) & set(private_names))
+    if leaked_notes:
+        sys.exit(f"notes/public.toml has notes for PRIVATE repos {leaked_notes}: move them to the private notes file")
+
+    public_md = render(
+        public, pub_notes, "izaqyos: repository index",
+        f"Every public repository of [{OWNER}](https://github.com/{OWNER}) ({len(public)}), with what it is, "
+        "what it needs, and how to install and run it. Archived repos are kept for reference and are not maintained.",
+    )
+    assert_no_private_leak(public_md, private_names)
+
+    missing = [r["name"] for r in public if r["name"] not in pub_notes]
+    if args.check:
+        stale = not PUBLIC_OUT.exists() or PUBLIC_OUT.read_text() != public_md
+        if missing:
+            print("public repos without notes:", ", ".join(missing))
+        if stale:
+            print("README.md is out of date: run python3 generate.py")
+        return 1 if (missing or stale) else 0
+
+    PUBLIC_OUT.write_text(public_md)
+    print(f"wrote {PUBLIC_OUT} ({len(public)} public repos)")
+    if missing:
+        print("  no notes yet for:", ", ".join(missing))
+
+    if args.private_dir.is_dir():
+        priv_notes = {**pub_notes, **load_notes(args.private_dir / "notes-private.toml")}
+        private_md = render(
+            repos, priv_notes, "izaqyos: repository index (private, all repos)",
+            f"All {len(repos)} repositories ({len(public)} public, {len(private_names)} private). "
+            "PRIVATE: never publish this file. The public version is the README of "
+            f"https://github.com/{OWNER}/repo-index.",
+        ).replace("([`notes/public.toml`](notes/public.toml))", "(repo-index `notes/public.toml` + `notes-private.toml` here)")
+        out = args.private_dir / "README.md"
+        out.write_text(private_md)
+        print(f"wrote {out} ({len(repos)} repos)")
+        pmissing = [n for n in private_names if n not in priv_notes]
+        if pmissing:
+            print("  no private notes yet for:", ", ".join(pmissing))
+    else:
+        print(f"private dir {args.private_dir} not found: skipped the private index")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

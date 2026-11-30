@@ -1,0 +1,351 @@
+# Hand-written notes for PUBLIC repos. generate.py merges them with live GitHub metadata.
+# Keys per repo: category, tagline (one line for the overview table), summary, stack,
+# requirements (list), install, usage, notes (list).
+# Categories: "AI & LLM", "Backend & APIs", "Apps & games", "Tools & environment",
+#             "Knowledge & notes", "Learning & demos".
+# NEVER put private repos here (generate.py refuses to run if you do).
+
+# ---------------------------------------------------------------- AI & LLM
+
+[repos.triage_chain_of_experts]
+category = "AI & LLM"
+tagline = "Tiered bug-triage agent: TF-IDF/LDA, LLM judge, LangGraph chain of experts, human-in-the-loop"
+summary = "A runnable sketch of a tiered bug-triage agent. A cheap classical stage (TF-IDF + LDA) classifies first; a small-LLM judge checks confident results; unsure ones fan out to a LangGraph chain of experts, then a second-opinion critic, and finally a human-review `interrupt()` when they disagree. Synthetic data only."
+stack = "Python, LangGraph, scikit-learn, optional Anthropic API"
+requirements = ["Python 3 with a virtualenv", "Optional: `ANTHROPIC_API_KEY` for a real model (otherwise a deterministic offline stub is used)"]
+install = '''
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install langchain-anthropic   # only for a real model
+'''
+usage = '''
+.venv/bin/python graph.py            # offline: deterministic stub stands in for the LLM
+.venv/bin/python graph.py --mermaid  # print the compiled graph
+export ANTHROPIC_API_KEY=...         # real model; optional TRIAGE_MODEL (default claude-haiku-4-5)
+'''
+notes = ["The README lists the deliberate gaps (\"Known gaps\") worth discussing in an interview."]
+
+[repos.python_rag_pdf]
+category = "AI & LLM"
+tagline = "Fully local, private RAG chat over PDFs (Streamlit, LangChain, Ollama Mistral, Chroma)"
+summary = "Chat with your PDFs using a fully local RAG pipeline: PyPDF loading, recursive chunking (1024 chars, 100 overlap), Chroma vector search and a local Mistral model through Ollama. No cloud APIs; no data leaves the machine. When nothing relevant is retrieved, the model is told to say it doesn't know."
+stack = "Python, Streamlit, LangChain, Ollama (Mistral), Chroma"
+requirements = ["[Ollama](https://ollama.com) with the `mistral` model pulled", "Python 3"]
+install = '''
+brew install ollama && ollama pull mistral
+pip install -r requirements.txt
+'''
+usage = '''
+streamlit run app.py    # upload PDFs, wait for ingestion, ask questions
+'''
+
+[repos.small_lang_model]
+category = "AI & LLM"
+tagline = "Python-code language model trained on a laptop: from-scratch Llama, LoRA distillation, Ollama release"
+summary = "How far can one laptop go? Three stages: (1) pre-train a ~50M-parameter Llama from scratch on 457K Python functions, (2) distill into Qwen2.5-Coder 0.5B/3B with synthetic data and LoRA, (3) convert to GGUF, quantize and publish to Ollama. Includes a presentation deck and a forward-pass simulator."
+stack = "Python, MLX / mlx-lm, Hugging Face datasets, llama.cpp GGUF, Ollama"
+requirements = ["**Apple Silicon Mac** (MLX; trained on an M4 Pro with 48 GB)", "Python **3.10 or 3.11**", "Disk and time for training; Ollama for stage 3"]
+install = '''
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+'''
+usage = '''
+python src/data/prepare_python_corpus.py      # stage 1 data (code_search_net)
+# stage 1 train, stage 2 LoRA (mlx_lm.lora / mlx_lm.fuse), stage 3 publish:
+bash src/publish/convert_and_publish.sh
+# exact per-stage commands and configs: see the README sections Stage 1-3
+'''
+
+[repos.ai-voice-cover]
+category = "AI & LLM"
+tagline = "Voice-cloning pipeline: voice sample + song in, the song sung in the cloned voice out"
+summary = "Five automated steps: Demucs separates vocals and instrumental, RVC is set up and trained on your voice sample, the song's vocals are converted, and ffmpeg mixes the result into `final_output.mp3`. Steps can be resumed individually."
+stack = "Python, PyTorch, Demucs, RVC, ffmpeg"
+requirements = [
+  "**macOS on Apple Silicon** (tested on M4 Pro)",
+  "Python **3.10** (`brew install python@3.10`) and ffmpeg (`brew install ffmpeg`)",
+  "A Demucs virtualenv at `./demucs-project/venv/` (**not in the repo**: create it first)",
+  "Internet on the first run (clones RVC, downloads pretrained models) and about 4 GB free disk",
+]
+usage = '''
+# put the voice sample and the song in the project root, then:
+python voice_cover.py          # output: final_output.mp3
+'''
+notes = ["Input file names, pitch shift, epochs, batch size and mix volumes are constants at the top of `voice_cover.py`: edit them for your own files."]
+
+[repos.propco-agent]
+category = "AI & LLM"
+tagline = "LangGraph multi-agent assistant for real-estate asset management, with a Streamlit UI"
+summary = "Ask, in English or Dutch, about a property ledger: P&L for a period, quarter vs last year, top tenants, a building's profile, anomalies. A LangGraph multi-agent workflow with CI, a 95% coverage gate, browser end-to-end tests and a live-model eval set. The README is a full design write-up (architecture, decisions, robustness, security, scaling)."
+stack = "Python 3.12, uv, LangGraph, Streamlit, Gemini or Ollama, Docker"
+requirements = ["Python **3.12** and [uv](https://docs.astral.sh/uv/)", "Either a **Gemini API key** or **Ollama** with `qwen3.5:9b`"]
+install = '''
+git clone https://github.com/izaqyos/propco-agent.git && cd propco-agent
+uv sync --all-extras
+cp .env.example .env   # PROPCO_LLM_PROVIDER=gemini + GOOGLE_API_KEY, or PROPCO_LLM_PROVIDER=ollama
+'''
+usage = '''
+make run            # http://localhost:8501
+make check          # lint, types, tests (95% coverage gate)
+make e2e-browser    # Playwright against a live server
+make eval           # live question set against the configured model
+'''
+notes = ["Live demo on Streamlit Community Cloud (link in the README). Deployment options (Streamlit Cloud, Docker, compose with an Ollama sidecar) are in `docs/DEPLOY.md`."]
+
+[repos.word_embeddings_demo]
+category = "AI & LLM"
+tagline = "Word-vector arithmetic demo on fastText pretrained English vectors"
+summary = "A small script that loads pretrained fastText English word vectors and explores them (similar words, vector arithmetic). Based on a public gist (linked in the README)."
+stack = "Python"
+requirements = ["The fastText pretrained file `wiki.en.vec` (several GB) from https://fasttext.cc/docs/en/pretrained-vectors.html, **not in the repo**"]
+install = '''
+pip install -r requirements.txt
+ln -s ~/Downloads/wiki.en.vec wiki.en.vec    # the downloaded vectors, next to the script
+'''
+usage = '''
+python word_embeddings_demo.py
+'''
+
+[repos.toyMCP]
+category = "AI & LLM"
+tagline = "Minimal MCP-style server: to-do CRUD over JSON-RPC 2.0, plus a natural-language agent"
+summary = "A to-do list CRUD API following Model Context Protocol ideas (JSON-RPC 2.0 over HTTP) with PostgreSQL persistence, Swagger docs, unit/integration tests and a curl end-to-end script. An `agent-framework/` adds a natural-language front end that drives the server through an AI model."
+stack = "Node.js, Express, PostgreSQL (Docker), Jest"
+requirements = ["Node.js (LTS) and npm", "Docker with Docker Compose", "`curl` and `jq` for the end-to-end script"]
+install = '''
+npm install
+docker compose up -d db      # PostgreSQL container toymcp_db
+'''
+usage = '''
+npm start                    # http://localhost:3000/rpc, docs at /api-docs
+npm test                     # unit + integration (needs the db container)
+./run_full_test.sh           # clean DB + curl end-to-end run
+./clean_start.sh             # reset the DB and start fresh
+# agent: cd agent-framework && npm install && cp .env-example .env && npm run build
+'''
+
+# ---------------------------------------------------------------- Backend & APIs
+
+[repos.OrderProcessingSystemRepo]
+category = "Backend & APIs"
+tagline = "Design-first order-processing microservices PoC: SQS FIFO queues, JWT auth, PostgreSQL, Redis"
+summary = "Order and Delivery microservices communicating over SQS FIFO queues (ElasticMQ locally), with JWT auth and polling-based status updates; real-time notifications are planned. Heavy on documentation: system design, implementation summary, demo guide, manual end-to-end testing guide."
+stack = "TypeScript, Node.js, PostgreSQL, Redis, ElasticMQ (SQS), Docker Compose"
+requirements = ["Node.js and npm", "Docker with Docker Compose"]
+install = '''
+npm install
+cp env.example .env
+'''
+usage = '''
+./scripts/manage-system.sh up       # infrastructure + both services
+./scripts/health-check.sh
+./scripts/manage-system.sh demo     # interactive demo
+./scripts/manage-system.sh logs | status | down
+# manual dev: npm run docker:up; ./scripts/setup-database.sh;
+#             npm run dev:order (:3001); npm run dev:delivery (:3002)
+'''
+notes = ["Start with `SYSTEM_DESIGN.md` and `DEMO_GUIDE.md`; `DOCUMENTATION_MAP.md` shows how the docs connect."]
+
+[repos.JsonRPC]
+category = "Backend & APIs"
+tagline = "Educational JSON-RPC 2.0 CRUD client and server in TypeScript, with Swagger UI"
+summary = "A JSON-RPC 2.0 service demonstrating CRUD end to end: Express server, a small client, Jest tests and interactive API docs (Swagger UI generated from an OpenAPI spec)."
+stack = "TypeScript, Node.js, Express, Jest, Swagger UI"
+requirements = ["Node.js 16+ and npm", "`curl` or HTTPie for the request scripts"]
+install = '''
+npm install
+npm run build
+'''
+usage = '''
+npm start                  # server on http://localhost:5001
+npm run start:client       # example client (second terminal)
+./requests.sh              # curl examples (requests-httpie.sh for HTTPie)
+npm test
+'''
+
+[repos.nestjs101]
+category = "Learning & demos"
+tagline = "NestJS basics: a tutorial README plus a small demo API"
+summary = "Introduces NestJS concepts (controllers, providers, modules, DTOs and validation) in the README, with a matching demo app in `demo/`."
+stack = "TypeScript, NestJS 6"
+requirements = ["Node.js and npm (NestJS 6 era, 2020: an older Node may be needed)"]
+install = '''
+cd demo && npm install
+'''
+usage = '''
+npm start              # ts-node src/main.ts
+npm run start:dev      # watch mode
+'''
+
+# ---------------------------------------------------------------- Apps & games
+
+[repos.pomodoro]
+category = "Apps & games"
+tagline = "Pomodoro timer with task management (Python, Streamlit)"
+summary = "A Pomodoro timer with a task list, short and long breaks, and a stats page."
+stack = "Python 3.10, Streamlit, conda"
+requirements = ["conda (Miniconda or Anaconda)", "Python 3.10"]
+install = '''
+conda create -n pomodoro python=3.10
+source activate_env.sh
+pip install -r requirements/dev.txt
+'''
+usage = '''
+streamlit run src/main.py                         # or ./run.sh
+streamlit run src/main.py --server.runOnSave=true # auto-reload (./run.sh -w)
+'''
+
+[repos.RubiksCubeClaudeCode]
+category = "Apps & games"
+tagline = "Rubik's cube solver web app, built with Claude Code as a demo of AI-assisted development"
+summary = "A React + TypeScript Rubik's cube solver, created to demonstrate building an app with Claude Code. The rest of the README is the Create React App boilerplate."
+stack = "TypeScript, React (Create React App)"
+requirements = ["Node.js and npm"]
+install = '''
+npm install
+'''
+usage = '''
+npm start        # http://localhost:3333 (port set in package.json)
+npm test
+npm run build
+'''
+
+[repos.SnakeGame]
+category = "Apps & games"
+tagline = "Android Snake game with registration, login and high scores in Firebase"
+summary = "The classic Snake game for Android, with user registration and login and high-score tracking in the Firebase Realtime Database. Includes architecture, flow-diagram and code-walkthrough documents (Markdown and PDF)."
+stack = "Java, Android Studio, Gradle, Firebase Realtime Database"
+requirements = ["Android Studio", "**Your own Firebase project**: the app needs its `google-services.json`"]
+install = '''
+# 1. open the project in Android Studio and sync Gradle
+# 2. create a Firebase project, add the app, download google-services.json
+# 3. replace app/google-services.json; enable Realtime Database (dev rules: read/write)
+'''
+usage = '''
+# Run > Run 'app' (emulator or device); the app starts at the login screen
+'''
+
+[repos.blackjack]
+category = "Apps & games"
+tagline = "Console blackjack game in Python"
+summary = "A terminal blackjack game with a logger and tests."
+stack = "Python 3"
+requirements = ["Python 3"]
+usage = '''
+python3 src/main.py              # the README writes `py3`, an alias for python3
+python3 src/main.py --log=DEBUG
+'''
+
+# ---------------------------------------------------------------- Tools & environment
+
+[repos.bash_scripts]
+category = "Tools & environment"
+tagline = "Assorted bash utilities: directory diff and sync, encrypted vaults, backups, git repo search"
+summary = "Self-contained, documented scripts: `dir-diff`, `rsync-diff` and `rsync-dirs` for comparing and syncing folders; `secure-dir` and `create-empty-vault` for encrypted macOS disk images; key zeroizing; `rust_cleaner` for cargo build dirs; `search_git_repos`; `manage_backups`; plus test scripts for the sync tools. The README has a table of every script."
+stack = "Bash (some scripts macOS-only)"
+requirements = ["Bash; per script: NVM, Rust/Cargo, Git, or macOS `hdiutil` for the vault scripts"]
+install = '''
+chmod +x *.sh
+'''
+usage = '''
+./dir-diff.sh <dirA> <dirB>
+./rsync-dirs.sh ...           # see README for each script's options
+'''
+notes = [
+  "`search_git_repos.sh` reads `~/.search_git_repos.list` (or `REPO_LIST_FILE`): one `name, url, local_path` per line.",
+  "`manage_backups.sh`: edit its `BACKUP_DIRS` array first.",
+]
+
+[repos.izaqyos]
+category = "Tools & environment"
+tagline = "GitHub profile README"
+summary = "The README shown on the GitHub profile page (github.com/izaqyos): background, focus areas and highlighted projects."
+
+# ---------------------------------------------------------------- Knowledge & notes
+
+[repos.personal_KB]
+category = "Knowledge & notes"
+tagline = "Personal text-only knowledge base: languages, web, data, DevOps, networking, ML/AI"
+summary = "Years of engineering notes as plain text and Markdown, organized by topic with a table of contents in the README (programming languages, web, databases, DevOps and containers, system design, Unix, editors, networking and security, ML/AI, algorithms, interview prep). Includes agent workflow notes (`CLAUDE.md`)."
+stack = "Markdown and text"
+usage = '''
+# browse on GitHub, or clone and grep:
+git clone https://github.com/izaqyos/personal_KB.git && grep -ril "<topic>" personal_KB
+'''
+
+[repos.personal_code]
+category = "Learning & demos"
+tagline = "Archive of years of code: system design, AI/ML, Python, Rust, C++, NestJS, interview prep"
+summary = "A large archive of code examples and projects: an order-processing system, LLM transformer components, an MCP server, Python practice curriculum, CCNA/CCNP networking material, Obsidian guides, a repo-cleaner tool, a quiz app, Rust and C++ concurrency examples, LeetCode solutions. The README lists featured projects with their paths."
+stack = "TypeScript, Python, Rust, C++, Java, Go"
+requirements = ["Per project: Node.js 16+, Python 3.8+, Rust 1.70+, Docker, PostgreSQL"]
+usage = '''
+# each project has its own instructions; start with QUICK_START.md and the
+# "Featured Projects" section of the README
+'''
+
+# ---------------------------------------------------------------- Learning & demos
+
+[repos.node18_features_demos]
+category = "Learning & demos"
+tagline = "Node.js 18 features demonstrated: fetch, web streams, HTTP timeouts, the native test runner"
+summary = "Runnable demos with a long write-up of Node 18 (and a Node 16 recap): global `fetch`, Web Streams, HTTP server timeouts, `import.meta`, the `node:test` runner (TAP output) and new V8 array methods."
+stack = "JavaScript (ES modules), Node.js 18"
+requirements = ["Node.js 18+", "`npm install` for the Express-based demo"]
+usage = '''
+node fetch.mjs
+node fetch-spec.mjs          # native test runner, TAP output
+node httpTimeoutes.mjs       # needs: npm install (express)
+'''
+
+[repos.node16]
+category = "Learning & demos"
+tagline = "Node.js 16 features: snippets and demos"
+summary = "Small scripts for Node 16 features: AbortController, promise-based timers, WebCrypto, atob/btoa, ES2021 syntax, async iteration."
+stack = "JavaScript, Node.js 16"
+requirements = ["Node.js 16+"]
+usage = '''
+node abortControllerDemo.mjs     # any of the demo files
+'''
+
+[repos.UdemyMLRegressions]
+category = "Learning & demos"
+tagline = "Linear regression in JavaScript (Udemy ML-with-JS course practice)"
+summary = "Practice code from the Udemy course *Machine Learning with JavaScript*: CSV loading and linear regression on a cars dataset. No README content beyond the title."
+stack = "JavaScript, Node.js"
+requirements = ["Node.js and npm"]
+install = '''
+npm install
+'''
+usage = '''
+node index.js
+'''
+
+[repos.staticWebAppAzureDemo]
+category = "Learning & demos"
+tagline = "Angular starter for Azure Static Web Apps"
+summary = "An Angular CLI starter app used to try Azure Static Web Apps deployment."
+stack = "TypeScript, Angular"
+requirements = ["Node.js and npm. **Old Angular CLI** (`ng build --prod` was removed in newer Angular), so an older Node version may be needed"]
+install = '''
+npm install
+'''
+usage = '''
+npm start        # ng serve
+'''
+
+[repos.DockerWorkshop]
+category = "Learning & demos"
+tagline = "Docker workshop: four hands-on challenges with slides"
+summary = "Challenges from a Docker tech workshop (run containers, write a Dockerfile, compose, a bonus challenge), with the slides as a PDF."
+stack = "Docker"
+requirements = ["Docker"]
+usage = '''
+docker run hello-world    # challenge 1.1; follow README.md
+'''
+
+[repos.saa_reverse_pagination]
+category = "Learning & demos"
+tagline = "Empty repository"
+summary = "This repository is empty (no commits)."
+notes = ["Candidate for deletion."]
