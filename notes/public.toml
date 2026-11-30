@@ -349,3 +349,15 @@ category = "Learning & demos"
 tagline = "Empty repository"
 summary = "This repository is empty (no commits)."
 notes = ["Candidate for deletion."]
+
+[repos.repo-index]
+category = "Tools & environment"
+tagline = "This index: every public repo with what it is and how to install and run it"
+summary = "The index you are reading. `generate.py` merges live GitHub metadata (via `gh`) with hand-written notes in `notes/public.toml` and renders this README. It refuses to write the README if a private repository would appear in it."
+stack = "Python 3.11+ (standard library), GitHub CLI"
+requirements = ["Python 3.11+", "GitHub CLI, signed in (`gh auth login`)"]
+usage = '''
+python3 generate.py            # rebuild README.md
+python3 generate.py --check    # exit 1 if a repo has no notes or README.md is stale
+'''
+notes = ["Edit `notes/public.toml`, not README.md, then regenerate."]

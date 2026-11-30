@@ -1,6 +1,6 @@
 # izaqyos: repository index
 
-Every public repository of [izaqyos](https://github.com/izaqyos) (24), with what it is, what it needs, and how to install and run it. Archived repos are kept for reference and are not maintained.
+Every public repository of [izaqyos](https://github.com/izaqyos) (25), with what it is, what it needs, and how to install and run it. Archived repos are kept for reference and are not maintained.
 
 ## Overview
 
@@ -21,6 +21,7 @@ Every public repository of [izaqyos](https://github.com/izaqyos) (24), with what
 | [SnakeGame](#snakegame) | Android Snake game with registration, login and high scores in Firebase | Java | active |
 | [bash_scripts](#bash_scripts) | Assorted bash utilities: directory diff and sync, encrypted vaults, backups, git repo search | Shell | active |
 | [izaqyos](#izaqyos) | GitHub profile README | n/a | active |
+| [repo-index](#repo-index) | This index: every public repo with what it is and how to install and run it | Python | active |
 | [personal_KB](#personal_kb) | Personal text-only knowledge base: languages, web, data, DevOps, networking, ML/AI | Tcl | active |
 | [DockerWorkshop](#dockerworkshop) | Docker workshop: four hands-on challenges with slides | n/a | active |
 | [nestjs101](#nestjs101) | NestJS basics: a tutorial README plus a small demo API | n/a | active |
@@ -459,6 +460,31 @@ chmod +x *.sh
 The README shown on the GitHub profile page (github.com/izaqyos): background, focus areas and highlighted projects.
 
 **Live:** https://github.com/izaqyos
+
+
+### repo-index
+
+[https://github.com/izaqyos/repo-index](https://github.com/izaqyos/repo-index) · Python · last push 2026-11-30
+
+The index you are reading. `generate.py` merges live GitHub metadata (via `gh`) with hand-written notes in `notes/public.toml` and renders this README. It refuses to write the README if a private repository would appear in it.
+
+**Stack:** Python 3.11+ (standard library), GitHub CLI
+
+**Requirements**
+
+- Python 3.11+
+- GitHub CLI, signed in (`gh auth login`)
+
+**Usage**
+
+```bash
+python3 generate.py            # rebuild README.md
+python3 generate.py --check    # exit 1 if a repo has no notes or README.md is stale
+```
+
+**Notes**
+
+- Edit `notes/public.toml`, not README.md, then regenerate.
 
 
 ## Knowledge & notes
